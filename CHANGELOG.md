@@ -17,20 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Sealed subtypes `ExpirationFilter.DteList`, `ExpirationFilter.DteRange`, and
   `ExpirationFilter.DteComparison` implement these forms. `ExpirationFilter.dte(int)`
   unchanged.
-- `PricingModel` — new enum for `/v1/options/chain/` and `/v1/options/quotes/`
-  historical pricing model selection, with four constants: `BSM`, `BJS`, `CRR`,
-  and `BAW` (API release 3.0.0). `OptionsChainRequest.Builder.model(PricingModel)`
-  and `OptionsQuoteRequest.Builder.model(PricingModel)` attach this filter to the
-  request; `OptionsChainRequest.model()` and `OptionsQuoteRequest.model()` read it back.
-  `OptionsQuotesRequest.Builder.model(PricingModel)` applies the model uniformly across
-  the per-symbol fan-out; `OptionsQuotesRequest.model()` reads it.
-- `UtilitiesResource.deleteToken()` and `UtilitiesResource.deleteTokenAsync()` —
-  sync and async methods for the new `DELETE /v1/user/token/` endpoint (API release 3.0.0),
-  returning `UtilitiesDeleteTokenResponse`. Revokes the token used to authenticate the call;
-  once successful, the token cannot authenticate further requests. Only an explicit
-  `{"s":"ok"}` response decodes to success — a missing or unrecognized `s` value fails with
-  `ParseError` instead. The call never retries, even on a failure that would normally be
-  retried, since a retry would authenticate with the token it just revoked.
+- `PricingModel` — new enum for the `model` parameter of `/v1/options/chain/` and
+  `/v1/options/quotes/`, the pricing model of the implied volatility and the Greeks on
+  a historical request, with five constants: `BSM`, `BJS`, `CRR`, `BAW`, and `DEFAULT`
+  (the same as no model) (API release 3.0.0). Set it with
+  `OptionsChainRequest.Builder.model(PricingModel)`,
+  `OptionsQuoteRequest.Builder.model(PricingModel)`, or
+  `OptionsQuotesRequest.Builder.model(PricingModel)`, which applies it to every symbol
+  of the fan-out; `model()` on each request reads it back. Paid plans only (402
+  otherwise), and historical requests only (400 on a current one); both surface as
+  `BadRequestError`.
 
 ## [1.0.0] - 2026-06-29
 

@@ -27,7 +27,7 @@ OptionsQuoteRequest.builder(String optionSymbol)
     .from(LocalDate from)        // date range
     .to(LocalDate to)
     .countback(int n)
-    .model(PricingModel model)   // BSM / BJS / CRR / BAW — pricing model for iv/greeks; requires date, from or to
+    .model(PricingModel model)   // BSM / BJS / CRR / BAW / DEFAULT — pricing model of iv and the Greeks; requires date, from or to, paid plans only
     .build()
 
 // Multiple contracts (fan-out)
@@ -38,17 +38,27 @@ OptionsQuotesRequest.builder(String first, String... rest)
     .from(LocalDate from)
     .to(LocalDate to)
     .countback(int n)
-    .model(PricingModel model)   // applied identically to every symbol in the fan-out
+    .model(PricingModel model)   // applied to every symbol
     .build()
 ```
 
 #### Pricing model (`model`)
 
-`model(PricingModel)` is on both request types — the multi-symbol `OptionsQuotesRequest` applies
-it identically to every symbol in the fan-out. It behaves exactly as on
-[`chain`](./chain.md#pricing-model-model), except the historical-request pairing is `date`, `from`
-or `to` (any one of the three) rather than `date` alone; naming a model without one of those is
-rejected with a 400.
+`model(PricingModel)` sets the pricing model of the implied volatility and the Greeks on a
+historical request. Paid plans only. Both request types have it; the multi-symbol
+`OptionsQuotesRequest` applies it to every symbol. The values are the same as on
+[`chain`](./chain.md#pricing-model-model), and without a model American-style contracts use
+Bjerksund-Stensland and European-style contracts use Black-Scholes-Merton.
+
+A request with a model needs `date`, `from` or `to`. `countback` with `to` is fine; `countback`
+without `to` gets a 400.
+
+The API rejects these requests. The SDK throws `BadRequestError` for each of them, and
+`getStatusCode()` tells them apart:
+
+- `402 Payment Required` on a free or trial plan, or without a token (also for an AAPL contract, the demo symbol).
+- `400 Bad Request` on a current quote (no `date`, `from` or `to`).
+- `400 Bad Request` for an unknown model name. The `PricingModel` enum cannot send one.
 
 #### Returns
 
@@ -79,18 +89,18 @@ try (MarketDataClient client = new MarketDataClient()) {
   quotes.forEach((sym, resp) ->
       System.out.println(sym + " → " + resp.values().size() + " row(s)"));
 
-  // Pricing model on a historical quote — model requires date, from or to.
+  // Pricing model on a historical quote — model requires date, from or to, and a paid plan.
   OptionQuote priced = client.options()
-      .quote(OptionsQuoteRequest.builder("AAPL271217C00300000")
-          .date(java.time.LocalDate.of(2024, 1, 17))
+      .quote(OptionsQuoteRequest.builder("AAPL230120P00150000")
+          .date(java.time.LocalDate.of(2023, 1, 10))
           .model(PricingModel.CRR)
           .build())
       .values().get(0);
 
   // Same pricing model, applied to every symbol in a multi-contract fan-out.
   var pricedQuotes = client.options().quotes(
-      OptionsQuotesRequest.builder("AAPL271217C00300000", "AAPL271217C00310000")
-          .date(java.time.LocalDate.of(2024, 1, 17))
+      OptionsQuotesRequest.builder("AAPL230120P00150000", "AAPL230120P00145000")
+          .date(java.time.LocalDate.of(2023, 1, 10))
           .model(PricingModel.CRR)
           .build());
 }

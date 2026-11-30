@@ -80,7 +80,7 @@ public final class OptionsQuotesRequest {
   }
 
   /**
-   * Pricing model for {@code iv} and the greeks on a historical request ({@link #date}, {@link
+   * Pricing model of {@code iv} and the Greeks on a historical request ({@link #date}, {@link
    * #from} or {@link #to}); applied identically to every symbol in the fan-out.
    */
   public @Nullable PricingModel model() {
@@ -132,9 +132,11 @@ public final class OptionsQuotesRequest {
     }
 
     /**
-     * Pricing model for {@code iv} and the greeks on this historical request. Only meaningful
-     * alongside {@link #date}, {@link #from} or {@link #to}; the API rejects a model named without
-     * one of those with a 400.
+     * Pricing model of {@code iv} and the Greeks on a historical request, applied to every symbol.
+     * Requires {@link #date}, {@link #from} or {@link #to}: on a current quote the API answers 400,
+     * and so it does for a {@link #countback} without {@link #to}. Paid plans only: the API answers
+     * 402 on a free or trial plan, or without a token. Both surface as {@link
+     * com.marketdata.sdk.exception.BadRequestError}. See {@link PricingModel}.
      */
     public Builder model(PricingModel model) {
       this.model = Objects.requireNonNull(model, "model");

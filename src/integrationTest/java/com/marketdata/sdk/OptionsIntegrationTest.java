@@ -1,7 +1,9 @@
 package com.marketdata.sdk;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.marketdata.sdk.exception.BadRequestError;
 import com.marketdata.sdk.options.ExpirationFilter;
 import com.marketdata.sdk.options.OptionQuote;
 import com.marketdata.sdk.options.OptionSide;
@@ -16,6 +18,7 @@ import com.marketdata.sdk.options.StrikeRange;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -398,103 +402,85 @@ class OptionsIntegrationTest {
   // ---------- chain: model query parameter (pricing model on a historical request) ----------
 
   /**
-   * A fixed historical trading day (not "today") so the chain's bid/iv values stay stable across CI
-   * runs on any future date — the fixture the model-parameter tests below pivot on.
+   * A deep in-the-money American put on a fixed historical day: its early-exercise premium is what
+   * sets the pricing models apart, so a model that did not reach the API shows up as an equal pair.
    */
-  private static final LocalDate MODEL_HISTORICAL_DATE = LocalDate.of(2024, 1, 17);
+  private static final String MODEL_OPTION_SYMBOL = "AAPL230120P00150000";
 
-  /**
-   * Lazily-cached default-pricing historical call chain — the pivot every {@code model} test (both
-   * chain and quote) reads from. Fetched once per test class run rather than once per test: the
-   * request is identical across all eight {@code model} tests, so caching keeps each test's cost to
-   * the one additional request its own form needs.
-   */
-  private List<OptionQuote> cachedDefaultHistoricalCallChain;
+  private static final LocalDate MODEL_DATE = LocalDate.of(2023, 1, 10);
+  private static final LocalDate MODEL_EXPIRATION = LocalDate.of(2023, 1, 20);
+  private static final double MODEL_STRIKE = 150.0;
 
-  private List<OptionQuote> defaultHistoricalCallChain() {
-    if (cachedDefaultHistoricalCallChain == null) {
-      cachedDefaultHistoricalCallChain =
+  @Test
+  void chainModelSelectsThePricingModel() {
+    Map<PricingModel, OptionQuote> byModel = new EnumMap<>(PricingModel.class);
+    for (PricingModel model : PricingModel.values()) {
+      List<OptionQuote> chain =
           client
               .options()
               .chain(
                   OptionsChainRequest.builder(UNDERLYING)
-                      .side(OptionSide.CALL)
-                      .expirationFilter(ExpirationFilter.all())
-                      .date(MODEL_HISTORICAL_DATE)
+                      .date(MODEL_DATE)
+                      .expirationFilter(ExpirationFilter.onDate(MODEL_EXPIRATION))
+                      .side(OptionSide.PUT)
+                      .strikeFilter(StrikeFilter.exact(MODEL_STRIKE))
+                      .model(model)
                       .build())
               .values();
+      assertThat(chain).as("chain priced with %s", model).hasSize(1);
+      byModel.put(model, chain.get(0));
     }
-    return cachedDefaultHistoricalCallChain;
+
+    assertModelsAreToldApart(byModel);
   }
 
   @Test
-  void chainModelBsmSkipsBrokerConventionForNoBidContracts() {
-    assertChainModelSkipsBrokerConvention(PricingModel.BSM);
-  }
+  void chainModelOnCurrentChainIsBadRequest() {
+    // Historical answers cannot tell BJS from an ignored model (it is the default here), but a
+    // current chain takes no model, so only a BJS that reached the API makes this one fail.
+    OptionsChainResponse withoutModel =
+        client.options().chain(OptionsChainRequest.builder(UNDERLYING).strikeLimit(1).build());
+    assertThat(withoutModel.statusCode()).isIn(200, 203);
+    assertThat(withoutModel.values()).isNotEmpty();
 
-  @Test
-  void chainModelBjsSkipsBrokerConventionForNoBidContracts() {
-    assertChainModelSkipsBrokerConvention(PricingModel.BJS);
-  }
-
-  @Test
-  void chainModelCrrSkipsBrokerConventionForNoBidContracts() {
-    assertChainModelSkipsBrokerConvention(PricingModel.CRR);
-  }
-
-  @Test
-  void chainModelBawSkipsBrokerConventionForNoBidContracts() {
-    assertChainModelSkipsBrokerConvention(PricingModel.BAW);
+    assertThatThrownBy(
+            () ->
+                client
+                    .options()
+                    .chain(
+                        OptionsChainRequest.builder(UNDERLYING)
+                            .strikeLimit(1)
+                            .model(PricingModel.BJS)
+                            .build()))
+        .isInstanceOfSatisfying(
+            BadRequestError.class, e -> assertThat(e.getStatusCode()).isEqualTo(400));
   }
 
   /**
-   * Without a named model, the API applies broker conventions on a historical request: a contract
-   * with no bid is priced from half its ask and gets the greeks of an option without time value
-   * (never null). Naming a model skips that convention and returns the model's own output instead —
-   * null for the same contract. Spanning every expiration on a fixed historical day makes at least
-   * one no-bid contract in AAPL's full call chain a near-certainty, and the null/non-null contrast
-   * (rather than a numeric comparison) is immune to two pricing engines coincidentally agreeing.
+   * Asserts that every model priced {@link #MODEL_OPTION_SYMBOL}, that the four named models all
+   * differ from each other in both {@code iv} and {@code delta}, and that {@code DEFAULT} is {@code
+   * BJS} (the default of an American-style contract).
    */
-  private void assertChainModelSkipsBrokerConvention(PricingModel model) {
-    List<OptionQuote> defaultPricing = defaultHistoricalCallChain();
-    List<OptionQuote> namedModelPricing =
-        client
-            .options()
-            .chain(
-                OptionsChainRequest.builder(UNDERLYING)
-                    .side(OptionSide.CALL)
-                    .expirationFilter(ExpirationFilter.all())
-                    .date(MODEL_HISTORICAL_DATE)
-                    .model(model)
-                    .build())
-            .values();
+  private static void assertModelsAreToldApart(Map<PricingModel, OptionQuote> byModel) {
+    assertThat(byModel).containsOnlyKeys(PricingModel.values());
+    byModel.forEach(
+        (model, q) -> {
+          assertThat(q.optionSymbol()).as("contract of %s", model).isEqualTo(MODEL_OPTION_SYMBOL);
+          assertThat(q.iv()).as("iv of %s", model).isNotNull();
+          assertThat(q.delta()).as("delta of %s", model).isNotNull();
+        });
 
-    List<OptionQuote> noBidContracts =
-        defaultPricing.stream().filter(q -> q.bid() != null && q.bid() == 0.0).toList();
-    assertThat(noBidContracts)
-        .as(
-            "AAPL's full historical call chain on %s has at least one no-bid contract",
-            MODEL_HISTORICAL_DATE)
-        .isNotEmpty();
-    assertThat(noBidContracts)
-        .as(
-            "default pricing applies the broker convention: a no-bid contract still gets a non-null iv")
-        .allSatisfy(q -> assertThat(q.iv()).isNotNull());
+    List<OptionQuote> named =
+        Stream.of(PricingModel.BSM, PricingModel.BJS, PricingModel.CRR, PricingModel.BAW)
+            .map(byModel::get)
+            .toList();
+    assertThat(named).extracting(OptionQuote::iv).doesNotHaveDuplicates();
+    assertThat(named).extracting(OptionQuote::delta).doesNotHaveDuplicates();
 
-    Map<String, OptionQuote> namedBySymbol =
-        namedModelPricing.stream().collect(Collectors.toMap(OptionQuote::optionSymbol, q -> q));
-    assertThat(noBidContracts)
-        .as(
-            "naming a pricing model skips the broker convention: the same no-bid contracts get a"
-                + " null iv instead")
-        .allSatisfy(
-            q -> {
-              OptionQuote named = namedBySymbol.get(q.optionSymbol());
-              assertThat(named)
-                  .as("the named-model response still includes %s", q.optionSymbol())
-                  .isNotNull();
-              assertThat(named.iv()).isNull();
-            });
+    OptionQuote bjs = byModel.get(PricingModel.BJS);
+    OptionQuote defaultModel = byModel.get(PricingModel.DEFAULT);
+    assertThat(defaultModel.iv()).isEqualTo(bjs.iv());
+    assertThat(defaultModel.delta()).isEqualTo(bjs.delta());
   }
 
   @Test
@@ -534,58 +520,43 @@ class OptionsIntegrationTest {
   // ---------- quote: model query parameter (pricing model on a historical request) ----------
 
   @Test
-  void quoteModelBsmSkipsBrokerConventionForANoBidContract() {
-    assertQuoteModelSkipsBrokerConvention(PricingModel.BSM);
+  void quoteModelSelectsThePricingModel() {
+    Map<PricingModel, OptionQuote> byModel = new EnumMap<>(PricingModel.class);
+    for (PricingModel model : PricingModel.values()) {
+      List<OptionQuote> quotes =
+          client
+              .options()
+              .quote(
+                  OptionsQuoteRequest.builder(MODEL_OPTION_SYMBOL)
+                      .date(MODEL_DATE)
+                      .model(model)
+                      .build())
+              .values();
+      assertThat(quotes).as("quote priced with %s", model).hasSize(1);
+      byModel.put(model, quotes.get(0));
+    }
+
+    assertModelsAreToldApart(byModel);
   }
 
   @Test
-  void quoteModelBjsSkipsBrokerConventionForANoBidContract() {
-    assertQuoteModelSkipsBrokerConvention(PricingModel.BJS);
-  }
+  void quoteModelOnCurrentQuoteIsBadRequest() {
+    // Same contrast as chainModelOnCurrentChainIsBadRequest, through the single-contract endpoint.
+    String optionSymbol = sampleOptionSymbol();
 
-  @Test
-  void quoteModelCrrSkipsBrokerConventionForANoBidContract() {
-    assertQuoteModelSkipsBrokerConvention(PricingModel.CRR);
-  }
+    OptionsQuotesResponse withoutModel =
+        client.options().quote(OptionsQuoteRequest.of(optionSymbol));
+    assertThat(withoutModel.statusCode()).isIn(200, 203);
+    assertThat(withoutModel.values()).hasSize(1);
 
-  @Test
-  void quoteModelBawSkipsBrokerConventionForANoBidContract() {
-    assertQuoteModelSkipsBrokerConvention(PricingModel.BAW);
-  }
-
-  /**
-   * Same contrast as {@link #assertChainModelSkipsBrokerConvention}, through the single-contract
-   * quote endpoint.
-   */
-  private void assertQuoteModelSkipsBrokerConvention(PricingModel model) {
-    String noBidSymbol = sampleNoBidOptionSymbol();
-
-    OptionQuote defaultQuote =
-        client
-            .options()
-            .quote(OptionsQuoteRequest.builder(noBidSymbol).date(MODEL_HISTORICAL_DATE).build())
-            .values()
-            .get(0);
-    OptionQuote namedQuote =
-        client
-            .options()
-            .quote(
-                OptionsQuoteRequest.builder(noBidSymbol)
-                    .date(MODEL_HISTORICAL_DATE)
-                    .model(model)
-                    .build())
-            .values()
-            .get(0);
-
-    assertThat(defaultQuote.iv())
-        .as(
-            "default pricing applies the broker convention: a no-bid contract still gets a non-null iv")
-        .isNotNull();
-    assertThat(namedQuote.iv())
-        .as(
-            "naming a pricing model skips the broker convention: the same no-bid contract gets a"
-                + " null iv instead")
-        .isNull();
+    assertThatThrownBy(
+            () ->
+                client
+                    .options()
+                    .quote(
+                        OptionsQuoteRequest.builder(optionSymbol).model(PricingModel.BJS).build()))
+        .isInstanceOfSatisfying(
+            BadRequestError.class, e -> assertThat(e.getStatusCode()).isEqualTo(400));
   }
 
   @Test
@@ -613,20 +584,6 @@ class OptionsIntegrationTest {
     assertThat(resp.keySet()).containsExactly(first, second);
     assertThat(resp.get(first).values().get(0).optionSymbol()).isEqualTo(first);
     assertThat(resp.get(second).values().get(0).optionSymbol()).isEqualTo(second);
-  }
-
-  /** Finds a real no-bid AAPL call from the fixed historical chain, for the quote model tests. */
-  private String sampleNoBidOptionSymbol() {
-    return defaultHistoricalCallChain().stream()
-        .filter(q -> q.bid() != null && q.bid() == 0.0)
-        .map(OptionQuote::optionSymbol)
-        .filter(Objects::nonNull)
-        .findFirst()
-        .orElseThrow(
-            () ->
-                new AssertionError(
-                    "expected at least one no-bid AAPL call in the historical chain on "
-                        + MODEL_HISTORICAL_DATE));
   }
 
   /** Fetch one real option symbol — used by {@link #quoteFetchesSingleContract()}. */

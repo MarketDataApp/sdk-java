@@ -41,24 +41,32 @@ OptionsChainRequest.builder(String symbol)
     .minOpenInterest(long oi)
     .minVolume(long vol)
     .date(LocalDate date)               // historical chain
-    .model(PricingModel model)          // BSM / BJS / CRR / BAW — pricing model for iv/greeks on a historical (date) request
+    .model(PricingModel model)          // BSM / BJS / CRR / BAW / DEFAULT — pricing model of iv and the Greeks; requires date, paid plans only
     .build()
 ```
 
 #### Pricing model (`model`)
 
-`model(PricingModel)` picks the pricing model used for `iv` and the greeks, but only on a
-historical request (paired with `date`) — the API rejects a `model` sent without `date` with a
-400, and the filter is gated to paid plans (a trial gets a 402). `PricingModel.BSM`
-(Black-Scholes-Merton) prices every contract; `BJS` (Bjerksund-Stensland), `CRR`
-(Cox-Ross-Rubinstein) and `BAW` (Barone-Adesi-Whaley) price the American contracts (the European
-contracts keep `BSM` regardless of which of the three is named). Leaving `model` unset defaults
-American contracts to `BJS` and European contracts to `BSM`, and applies broker conventions on top
-(half-ask pricing for a contract with no bid, the greeks of an option without time value for a
-contract at or below the model's floor price, expiration-day greeks, and delta clamped to
-`[-1, 1]`); naming any of the four models explicitly skips those conventions and returns the
-model's own output instead — `null` for a contract that would have gotten the zero-time-value
-treatment, and an unclamped delta.
+`model(PricingModel)` sets the pricing model of the implied volatility and the Greeks on a
+historical request (`date`). Paid plans only. Without a model, American-style contracts use
+Bjerksund-Stensland and European-style contracts use Black-Scholes-Merton.
+
+| Value | Wire value | Prices |
+|-------|------------|--------|
+| `PricingModel.BSM` | `bsm` | Black-Scholes-Merton for every contract. |
+| `PricingModel.BJS` | `bjs` | Bjerksund-Stensland for American-style contracts. |
+| `PricingModel.CRR` | `crr` | Cox-Ross-Rubinstein (a binomial tree) for American-style contracts. |
+| `PricingModel.BAW` | `baw` | Barone-Adesi-Whaley for American-style contracts. |
+| `PricingModel.DEFAULT` | `default` | The default models, the same as no model. |
+
+With `BJS`, `CRR` or `BAW`, European-style contracts use Black-Scholes-Merton.
+
+The API rejects these requests. The SDK throws `BadRequestError` for each of them, and
+`getStatusCode()` tells them apart:
+
+- `402 Payment Required` on a free or trial plan, or without a token (also for the demo symbol AAPL).
+- `400 Bad Request` on a current chain (no `date`).
+- `400 Bad Request` for an unknown model name. The `PricingModel` enum cannot send one.
 
 #### Returns 
 
@@ -132,10 +140,13 @@ try (MarketDataClient client = new MarketDataClient()) {
           .expirationFilter(ExpirationFilter.dteComparison(StrikeFilter.Operator.GTE, 30))
           .build());
 
-  // Pricing model on a historical chain — model requires date.
+  // Pricing model on a historical chain — model requires date and a paid plan.
   var priced = client.options().chain(
       OptionsChainRequest.builder("AAPL")
-          .date(java.time.LocalDate.of(2024, 1, 17))
+          .date(java.time.LocalDate.of(2023, 1, 10))
+          .expirationFilter(ExpirationFilter.onDate(java.time.LocalDate.of(2023, 1, 20)))
+          .strikeFilter(StrikeFilter.exact(150))
+          .side(OptionSide.PUT)
           .model(PricingModel.CRR)
           .build());
 }

@@ -1,32 +1,31 @@
 package com.marketdata.sdk.options;
 
 /**
- * Pricing model for {@code iv} and the greeks on a historical options request — the chain
- * endpoint's and the quotes endpoint's {@code ?model=} filter.
+ * Pricing model of the implied volatility and the Greeks on a historical options request — the
+ * {@code model} parameter of the chain endpoint and the quotes endpoint.
  *
- * <p>{@link #BSM} prices every contract (European and American). {@link #BJS}, {@link #CRR} and
- * {@link #BAW} price the American contracts; the European contracts keep {@link #BSM} regardless of
- * which of the three is named. If the filter is omitted entirely, American contracts default to
- * {@link #BJS} and European contracts to {@link #BSM}, and the server applies broker conventions on
- * top (a contract without a bid is priced from half its ask, a contract at or below the model's
- * lowest price gets the greeks of an option without time value, an expiring contract gets its
- * greeks at expiration, and delta is clamped to {@code [-1, 1]}). Naming a model explicitly — any
- * of the four — skips those conventions: a contract that would have received the zero-time-value
- * treatment gets {@code null} values instead, and delta is the model's own, unclamped.
+ * <p>Without a model, American-style contracts use Bjerksund-Stensland and European-style contracts
+ * use Black-Scholes-Merton; {@link #DEFAULT} is the same. With {@link #BJS}, {@link #CRR} or {@link
+ * #BAW}, European-style contracts use Black-Scholes-Merton.
  *
- * <p>Only meaningful on a historical request ({@code date} for the chain endpoint; {@code date},
- * {@code from} or {@code to} for the quotes endpoint) — the API rejects a request that names a
- * model without one of those with a 400. The filter is also plan-gated: a trial plan gets a 402.
+ * <p>Historical requests only: {@code date} on the chain endpoint; {@code date}, {@code from} or
+ * {@code to} on the quotes endpoint. A current request with a model fails with a {@link
+ * com.marketdata.sdk.exception.BadRequestError} (status 400).
+ *
+ * <p>Paid plans only: on a free or trial plan, or without a token (also for the demo symbol AAPL),
+ * the request fails with a {@link com.marketdata.sdk.exception.BadRequestError} (status 402).
  */
 public enum PricingModel {
-  /** Black-Scholes-Merton — prices every contract, European and American alike. */
+  /** Black-Scholes-Merton for every contract. */
   BSM("bsm"),
-  /** Bjerksund-Stensland (2002) — American contracts; the default for them when unset. */
+  /** Bjerksund-Stensland for American-style contracts. */
   BJS("bjs"),
-  /** Cox-Ross-Rubinstein binomial tree — American contracts. */
+  /** Cox-Ross-Rubinstein (a binomial tree) for American-style contracts. */
   CRR("crr"),
-  /** Barone-Adesi-Whaley — American contracts. */
-  BAW("baw");
+  /** Barone-Adesi-Whaley for American-style contracts. */
+  BAW("baw"),
+  /** The default models, the same as no model. */
+  DEFAULT("default");
 
   private final String wireValue;
 
