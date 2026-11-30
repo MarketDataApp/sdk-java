@@ -1,11 +1,11 @@
 [versions]
 jspecify = "1.0.1"
-jackson = "2.22.4"
+jackson = "2.23.0"
 junit = "5.11.4"
 junit-platform = "1.14.4"
 assertj = "3.27.7"
 
-spotless = "8.11.0"
+spotless = "8.12.0"
 vanniktech-publish = "0.37.0"
 
 [libraries]
