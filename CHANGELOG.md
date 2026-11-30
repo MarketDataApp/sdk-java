@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Sealed subtypes `ExpirationFilter.DteList`, `ExpirationFilter.DteRange`, and
   `ExpirationFilter.DteComparison` implement these forms. `ExpirationFilter.dte(int)`
   unchanged.
+- `PricingModel` — new enum for the `model` parameter of `/v1/options/chain/` and
+  `/v1/options/quotes/`, the pricing model of the implied volatility and the Greeks on
+  a historical request, with five constants: `BSM`, `BJS`, `CRR`, `BAW`, and `DEFAULT`
+  (the same as no model) (API release 3.0.0). Set it with
+  `OptionsChainRequest.Builder.model(PricingModel)`,
+  `OptionsQuoteRequest.Builder.model(PricingModel)`, or
+  `OptionsQuotesRequest.Builder.model(PricingModel)`, which applies it to every symbol
+  of the fan-out; `model()` on each request reads it back. Paid plans only (402
+  otherwise), and historical requests only (400 on a current one); both surface as
+  `BadRequestError`.
 
 ## [1.0.0] - 2026-06-29
 

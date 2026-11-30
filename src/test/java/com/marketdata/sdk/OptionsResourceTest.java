@@ -13,6 +13,7 @@ import com.marketdata.sdk.options.OptionsExpirationsRequest;
 import com.marketdata.sdk.options.OptionsLookupRequest;
 import com.marketdata.sdk.options.OptionsQuoteRequest;
 import com.marketdata.sdk.options.OptionsQuotesRequest;
+import com.marketdata.sdk.options.PricingModel;
 import com.marketdata.sdk.options.StrikeFilter;
 import com.marketdata.sdk.options.StrikeRange;
 import java.net.URI;
@@ -490,6 +491,115 @@ class OptionsResourceTest {
                     .build())
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("from must not be after to");
+  }
+
+  // ---------- quote: model query parameter (pricing model on a historical request) ----------
+
+  private static final LocalDate MODEL_DATE = LocalDate.of(2024, Month.JANUARY, 17);
+
+  @Test
+  void quoteModelBsmTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_QUOTE_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .quoteAsync(
+            OptionsQuoteRequest.builder("AAPL250117C00150000")
+                .date(MODEL_DATE)
+                .model(PricingModel.BSM)
+                .build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo(
+            "http://localhost/v1/options/quotes/AAPL250117C00150000/?date=2024-01-17&model=bsm");
+  }
+
+  @Test
+  void quoteModelBjsTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_QUOTE_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .quoteAsync(
+            OptionsQuoteRequest.builder("AAPL250117C00150000")
+                .date(MODEL_DATE)
+                .model(PricingModel.BJS)
+                .build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo(
+            "http://localhost/v1/options/quotes/AAPL250117C00150000/?date=2024-01-17&model=bjs");
+  }
+
+  @Test
+  void quoteModelCrrTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_QUOTE_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .quoteAsync(
+            OptionsQuoteRequest.builder("AAPL250117C00150000")
+                .date(MODEL_DATE)
+                .model(PricingModel.CRR)
+                .build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo(
+            "http://localhost/v1/options/quotes/AAPL250117C00150000/?date=2024-01-17&model=crr");
+  }
+
+  @Test
+  void quoteModelBawTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_QUOTE_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .quoteAsync(
+            OptionsQuoteRequest.builder("AAPL250117C00150000")
+                .date(MODEL_DATE)
+                .model(PricingModel.BAW)
+                .build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo(
+            "http://localhost/v1/options/quotes/AAPL250117C00150000/?date=2024-01-17&model=baw");
+  }
+
+  @Test
+  void quoteModelDefaultTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_QUOTE_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .quoteAsync(
+            OptionsQuoteRequest.builder("AAPL250117C00150000")
+                .date(MODEL_DATE)
+                .model(PricingModel.DEFAULT)
+                .build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo(
+            "http://localhost/v1/options/quotes/AAPL250117C00150000/?date=2024-01-17&model=default");
+  }
+
+  @Test
+  void quotesAttachesModelToEachFanOut() {
+    SymbolRoutingClient client =
+        new SymbolRoutingClient(Map.of("X", CANNED_QUOTE_BODY, "Y", CANNED_QUOTE_BODY));
+    OptionsResource options = resourceWith(client);
+
+    options.quotes(
+        OptionsQuotesRequest.builder("X", "Y").date(MODEL_DATE).model(PricingModel.BSM).build());
+
+    assertThat(client.captured).hasSize(2);
+    for (HttpRequest req : client.captured) {
+      assertThat(req.uri().toString()).endsWith("?date=2024-01-17&model=bsm");
+    }
   }
 
   // ---------- quote: response decoding ----------
@@ -1209,6 +1319,173 @@ class OptionsResourceTest {
     assertThat(url).contains("minVolume=100");
     assertThat(url).contains("maxBidAskSpread=0.5");
     assertThat(url).contains("maxBidAskSpreadPct=0.1");
+  }
+
+  // ---------- chain: model query parameter (pricing model on a historical request) ----------
+
+  @Test
+  void chainModelBsmTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_CHAIN_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .chainAsync(
+            OptionsChainRequest.builder("AAPL").date(MODEL_DATE).model(PricingModel.BSM).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo("http://localhost/v1/options/chain/AAPL/?date=2024-01-17&model=bsm");
+  }
+
+  @Test
+  void chainModelBjsTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_CHAIN_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .chainAsync(
+            OptionsChainRequest.builder("AAPL").date(MODEL_DATE).model(PricingModel.BJS).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo("http://localhost/v1/options/chain/AAPL/?date=2024-01-17&model=bjs");
+  }
+
+  @Test
+  void chainModelCrrTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_CHAIN_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .chainAsync(
+            OptionsChainRequest.builder("AAPL").date(MODEL_DATE).model(PricingModel.CRR).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo("http://localhost/v1/options/chain/AAPL/?date=2024-01-17&model=crr");
+  }
+
+  @Test
+  void chainModelBawTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_CHAIN_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .chainAsync(
+            OptionsChainRequest.builder("AAPL").date(MODEL_DATE).model(PricingModel.BAW).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo("http://localhost/v1/options/chain/AAPL/?date=2024-01-17&model=baw");
+  }
+
+  @Test
+  void chainModelDefaultTranslatesToModelParam() {
+    CapturingClient client = okWith(CANNED_CHAIN_BODY);
+    OptionsResource options = resourceWith(client);
+
+    options
+        .chainAsync(
+            OptionsChainRequest.builder("AAPL")
+                .date(MODEL_DATE)
+                .model(PricingModel.DEFAULT)
+                .build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString())
+        .isEqualTo("http://localhost/v1/options/chain/AAPL/?date=2024-01-17&model=default");
+  }
+
+  // ---------- model on every path that calls options/quotes or options/chain ----------
+
+  private static final OptionsQuoteRequest MODEL_QUOTE =
+      OptionsQuoteRequest.builder("X").date(MODEL_DATE).model(PricingModel.CRR).build();
+  private static final OptionsQuotesRequest MODEL_QUOTES =
+      OptionsQuotesRequest.builder("X", "Y").date(MODEL_DATE).model(PricingModel.CRR).build();
+  private static final OptionsChainRequest MODEL_CHAIN =
+      OptionsChainRequest.builder("X").date(MODEL_DATE).model(PricingModel.CRR).build();
+
+  @Test
+  void modelReachesEveryTypedPath() {
+    CapturingClient quotes = okWith(CANNED_QUOTE_BODY);
+    OptionsResource quoteOptions = resourceWith(quotes);
+    quoteOptions.quote(MODEL_QUOTE);
+    quoteOptions.quoteAsync(MODEL_QUOTE).join();
+    quoteOptions.quotes(MODEL_QUOTES);
+    quoteOptions.quotesAsync(MODEL_QUOTES).join();
+    assertEveryRequestCarriesModel(quotes, 6);
+
+    CapturingClient chains = okWith(CANNED_CHAIN_BODY);
+    OptionsResource chainOptions = resourceWith(chains);
+    chainOptions.chain(MODEL_CHAIN);
+    chainOptions.chainAsync(MODEL_CHAIN).join();
+    assertEveryRequestCarriesModel(chains, 2);
+  }
+
+  @Test
+  void modelReachesEveryCsvPath() {
+    CapturingClient client = okWith("a,b\n1,2");
+    OptionsCsvResource csv = resourceWith(client).asCsv();
+
+    csv.quote(MODEL_QUOTE);
+    csv.quoteAsync(MODEL_QUOTE).join();
+    csv.quotes(MODEL_QUOTES);
+    csv.quotesAsync(MODEL_QUOTES).join();
+    csv.chain(MODEL_CHAIN);
+    csv.chainAsync(MODEL_CHAIN).join();
+
+    assertEveryRequestCarriesModel(client, 8);
+    assertThat(client.captured)
+        .allSatisfy(r -> assertThat(r.uri().getQuery()).contains("format=csv"));
+  }
+
+  @Test
+  void modelReachesEveryHtmlPath() {
+    CapturingClient client = okWith("<html>x</html>");
+    OptionsHtmlResource html = resourceWith(client).asHtml();
+
+    html.quote(MODEL_QUOTE);
+    html.quoteAsync(MODEL_QUOTE).join();
+    html.chain(MODEL_CHAIN);
+    html.chainAsync(MODEL_CHAIN).join();
+
+    assertEveryRequestCarriesModel(client, 4);
+    assertThat(client.captured)
+        .allSatisfy(r -> assertThat(r.uri().getQuery()).contains("format=html"));
+  }
+
+  @Test
+  void unsetModelIsNotSentOnAnyPath() {
+    OptionsQuoteRequest quote = OptionsQuoteRequest.builder("X").date(MODEL_DATE).build();
+    OptionsQuotesRequest quotes = OptionsQuotesRequest.builder("X", "Y").date(MODEL_DATE).build();
+    OptionsChainRequest chain = OptionsChainRequest.builder("X").date(MODEL_DATE).build();
+
+    CapturingClient typedQuotes = okWith(CANNED_QUOTE_BODY);
+    resourceWith(typedQuotes).quote(quote);
+    resourceWith(typedQuotes).quotes(quotes);
+    CapturingClient typedChains = okWith(CANNED_CHAIN_BODY);
+    resourceWith(typedChains).chain(chain);
+    CapturingClient text = okWith("a,b\n1,2");
+    resourceWith(text).asCsv().quote(quote);
+    resourceWith(text).asCsv().quotes(quotes);
+    resourceWith(text).asCsv().chain(chain);
+    resourceWith(text).asHtml().quote(quote);
+    resourceWith(text).asHtml().chain(chain);
+
+    List<HttpRequest> sent = new ArrayList<>(typedQuotes.captured);
+    sent.addAll(typedChains.captured);
+    sent.addAll(text.captured);
+    assertThat(sent)
+        .hasSize(10)
+        .allSatisfy(r -> assertThat(r.uri().getQuery()).doesNotContain("model"));
+  }
+
+  private static void assertEveryRequestCarriesModel(CapturingClient client, int requests) {
+    assertThat(client.captured)
+        .hasSize(requests)
+        .allSatisfy(
+            r ->
+                assertThat(r.uri().getQuery().split("&")).contains("date=2024-01-17", "model=crr"));
   }
 
   // ---------- chain: response decoding ----------

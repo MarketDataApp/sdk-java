@@ -41,8 +41,32 @@ OptionsChainRequest.builder(String symbol)
     .minOpenInterest(long oi)
     .minVolume(long vol)
     .date(LocalDate date)               // historical chain
+    .model(PricingModel model)          // BSM / BJS / CRR / BAW / DEFAULT — pricing model of iv and the Greeks; requires date, paid plans only
     .build()
 ```
+
+#### Pricing model (`model`)
+
+`model(PricingModel)` sets the pricing model of the implied volatility and the Greeks on a
+historical request (`date`). Paid plans only. Without a model, American-style contracts use
+Bjerksund-Stensland and European-style contracts use Black-Scholes-Merton.
+
+| Value | Wire value | Prices |
+|-------|------------|--------|
+| `PricingModel.BSM` | `bsm` | Black-Scholes-Merton for every contract. |
+| `PricingModel.BJS` | `bjs` | Bjerksund-Stensland for American-style contracts. |
+| `PricingModel.CRR` | `crr` | Cox-Ross-Rubinstein (a binomial tree) for American-style contracts. |
+| `PricingModel.BAW` | `baw` | Barone-Adesi-Whaley for American-style contracts. |
+| `PricingModel.DEFAULT` | `default` | The default models, the same as no model. |
+
+With `BJS`, `CRR` or `BAW`, European-style contracts use Black-Scholes-Merton.
+
+The API rejects these requests. The SDK throws `BadRequestError` for each of them, and
+`getStatusCode()` tells them apart:
+
+- `402 Payment Required` on a free or trial plan, or without a token (also for the demo symbol AAPL).
+- `400 Bad Request` on a current chain (no `date`).
+- `400 Bad Request` for an unknown model name. The `PricingModel` enum cannot send one.
 
 #### Returns 
 
@@ -73,6 +97,7 @@ import com.marketdata.sdk.options.ExpirationFilter;
 import com.marketdata.sdk.options.OptionQuote;
 import com.marketdata.sdk.options.OptionSide;
 import com.marketdata.sdk.options.OptionsChainRequest;
+import com.marketdata.sdk.options.PricingModel;
 import com.marketdata.sdk.options.StrikeFilter;
 import java.util.List;
 
@@ -113,6 +138,16 @@ try (MarketDataClient client = new MarketDataClient()) {
   var dteComparison = client.options().chain(
       OptionsChainRequest.builder("AAPL")
           .expirationFilter(ExpirationFilter.dteComparison(StrikeFilter.Operator.GTE, 30))
+          .build());
+
+  // Pricing model on a historical chain — model requires date and a paid plan.
+  var priced = client.options().chain(
+      OptionsChainRequest.builder("AAPL")
+          .date(java.time.LocalDate.of(2023, 1, 10))
+          .expirationFilter(ExpirationFilter.onDate(java.time.LocalDate.of(2023, 1, 20)))
+          .strikeFilter(StrikeFilter.exact(150))
+          .side(OptionSide.PUT)
+          .model(PricingModel.CRR)
           .build());
 }
 ```

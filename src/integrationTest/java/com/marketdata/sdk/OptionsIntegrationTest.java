@@ -1,7 +1,9 @@
 package com.marketdata.sdk;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.marketdata.sdk.exception.BadRequestError;
 import com.marketdata.sdk.options.ExpirationFilter;
 import com.marketdata.sdk.options.OptionQuote;
 import com.marketdata.sdk.options.OptionSide;
@@ -10,11 +12,13 @@ import com.marketdata.sdk.options.OptionsExpirationsRequest;
 import com.marketdata.sdk.options.OptionsLookupRequest;
 import com.marketdata.sdk.options.OptionsQuoteRequest;
 import com.marketdata.sdk.options.OptionsQuotesRequest;
+import com.marketdata.sdk.options.PricingModel;
 import com.marketdata.sdk.options.StrikeFilter;
 import com.marketdata.sdk.options.StrikeRange;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -394,6 +399,90 @@ class OptionsIntegrationTest {
     }
   }
 
+  // ---------- chain: model query parameter (pricing model on a historical request) ----------
+
+  /**
+   * A deep in-the-money American put on a fixed historical day: its early-exercise premium is what
+   * sets the pricing models apart, so a model that did not reach the API shows up as an equal pair.
+   */
+  private static final String MODEL_OPTION_SYMBOL = "AAPL230120P00150000";
+
+  private static final LocalDate MODEL_DATE = LocalDate.of(2023, 1, 10);
+  private static final LocalDate MODEL_EXPIRATION = LocalDate.of(2023, 1, 20);
+  private static final double MODEL_STRIKE = 150.0;
+
+  @Test
+  void chainModelSelectsThePricingModel() {
+    Map<PricingModel, OptionQuote> byModel = new EnumMap<>(PricingModel.class);
+    for (PricingModel model : PricingModel.values()) {
+      List<OptionQuote> chain =
+          client
+              .options()
+              .chain(
+                  OptionsChainRequest.builder(UNDERLYING)
+                      .date(MODEL_DATE)
+                      .expirationFilter(ExpirationFilter.onDate(MODEL_EXPIRATION))
+                      .side(OptionSide.PUT)
+                      .strikeFilter(StrikeFilter.exact(MODEL_STRIKE))
+                      .model(model)
+                      .build())
+              .values();
+      assertThat(chain).as("chain priced with %s", model).hasSize(1);
+      byModel.put(model, chain.get(0));
+    }
+
+    assertModelsAreToldApart(byModel);
+  }
+
+  @Test
+  void chainModelOnCurrentChainIsBadRequest() {
+    // Historical answers cannot tell BJS from an ignored model (it is the default here), but a
+    // current chain takes no model, so only a BJS that reached the API makes this one fail.
+    OptionsChainResponse withoutModel =
+        client.options().chain(OptionsChainRequest.builder(UNDERLYING).strikeLimit(1).build());
+    assertThat(withoutModel.statusCode()).isIn(200, 203);
+    assertThat(withoutModel.values()).isNotEmpty();
+
+    assertThatThrownBy(
+            () ->
+                client
+                    .options()
+                    .chain(
+                        OptionsChainRequest.builder(UNDERLYING)
+                            .strikeLimit(1)
+                            .model(PricingModel.BJS)
+                            .build()))
+        .isInstanceOfSatisfying(
+            BadRequestError.class, e -> assertThat(e.getStatusCode()).isEqualTo(400));
+  }
+
+  /**
+   * Asserts that every model priced {@link #MODEL_OPTION_SYMBOL}, that the four named models all
+   * differ from each other in both {@code iv} and {@code delta}, and that {@code DEFAULT} is {@code
+   * BJS} (the default of an American-style contract).
+   */
+  private static void assertModelsAreToldApart(Map<PricingModel, OptionQuote> byModel) {
+    assertThat(byModel).containsOnlyKeys(PricingModel.values());
+    byModel.forEach(
+        (model, q) -> {
+          assertThat(q.optionSymbol()).as("contract of %s", model).isEqualTo(MODEL_OPTION_SYMBOL);
+          assertThat(q.iv()).as("iv of %s", model).isNotNull();
+          assertThat(q.delta()).as("delta of %s", model).isNotNull();
+        });
+
+    List<OptionQuote> named =
+        Stream.of(PricingModel.BSM, PricingModel.BJS, PricingModel.CRR, PricingModel.BAW)
+            .map(byModel::get)
+            .toList();
+    assertThat(named).extracting(OptionQuote::iv).doesNotHaveDuplicates();
+    assertThat(named).extracting(OptionQuote::delta).doesNotHaveDuplicates();
+
+    OptionQuote bjs = byModel.get(PricingModel.BJS);
+    OptionQuote defaultModel = byModel.get(PricingModel.DEFAULT);
+    assertThat(defaultModel.iv()).isEqualTo(bjs.iv());
+    assertThat(defaultModel.delta()).isEqualTo(bjs.delta());
+  }
+
   @Test
   void quoteCountbackBoundsHistoricalSeries() {
     // countback=N with to caps the EOD series to at most N rows. A front-month ITM AAPL call has
@@ -426,6 +515,48 @@ class OptionsIntegrationTest {
     OptionQuote q = resp.values().get(0);
     assertThat(q.optionSymbol()).isEqualTo(optionSymbol);
     assertThat(q.underlying()).isEqualTo(UNDERLYING);
+  }
+
+  // ---------- quote: model query parameter (pricing model on a historical request) ----------
+
+  @Test
+  void quoteModelSelectsThePricingModel() {
+    Map<PricingModel, OptionQuote> byModel = new EnumMap<>(PricingModel.class);
+    for (PricingModel model : PricingModel.values()) {
+      List<OptionQuote> quotes =
+          client
+              .options()
+              .quote(
+                  OptionsQuoteRequest.builder(MODEL_OPTION_SYMBOL)
+                      .date(MODEL_DATE)
+                      .model(model)
+                      .build())
+              .values();
+      assertThat(quotes).as("quote priced with %s", model).hasSize(1);
+      byModel.put(model, quotes.get(0));
+    }
+
+    assertModelsAreToldApart(byModel);
+  }
+
+  @Test
+  void quoteModelOnCurrentQuoteIsBadRequest() {
+    // Same contrast as chainModelOnCurrentChainIsBadRequest, through the single-contract endpoint.
+    String optionSymbol = sampleOptionSymbol();
+
+    OptionsQuotesResponse withoutModel =
+        client.options().quote(OptionsQuoteRequest.of(optionSymbol));
+    assertThat(withoutModel.statusCode()).isIn(200, 203);
+    assertThat(withoutModel.values()).hasSize(1);
+
+    assertThatThrownBy(
+            () ->
+                client
+                    .options()
+                    .quote(
+                        OptionsQuoteRequest.builder(optionSymbol).model(PricingModel.BJS).build()))
+        .isInstanceOfSatisfying(
+            BadRequestError.class, e -> assertThat(e.getStatusCode()).isEqualTo(400));
   }
 
   @Test
