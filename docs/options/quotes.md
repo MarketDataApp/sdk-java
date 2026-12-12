@@ -91,16 +91,16 @@ try (MarketDataClient client = new MarketDataClient()) {
 
   // Pricing model on a historical quote — model requires date, from or to, and a paid plan.
   OptionQuote priced = client.options()
-      .quote(OptionsQuoteRequest.builder("AAPL230120P00150000")
-          .date(java.time.LocalDate.of(2023, 1, 10))
+      .quote(OptionsQuoteRequest.builder("AAPL271217C00250000")
+          .date(java.time.LocalDate.of(2025, 1, 2))
           .model(PricingModel.CRR)
           .build())
       .values().get(0);
 
   // Same pricing model, applied to every symbol in a multi-contract fan-out.
   var pricedQuotes = client.options().quotes(
-      OptionsQuotesRequest.builder("AAPL230120P00150000", "AAPL230120P00145000")
-          .date(java.time.LocalDate.of(2023, 1, 10))
+      OptionsQuotesRequest.builder("AAPL271217C00250000", "AAPL271217P00250000")
+          .date(java.time.LocalDate.of(2025, 1, 2))
           .model(PricingModel.CRR)
           .build());
 }

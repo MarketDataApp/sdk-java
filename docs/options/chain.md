@@ -51,13 +51,13 @@ OptionsChainRequest.builder(String symbol)
 historical request (`date`). Paid plans only. Without a model, American-style contracts use
 Bjerksund-Stensland and European-style contracts use Black-Scholes-Merton.
 
-| Value | Wire value | Prices |
-|-------|------------|--------|
-| `PricingModel.BSM` | `bsm` | Black-Scholes-Merton for every contract. |
-| `PricingModel.BJS` | `bjs` | Bjerksund-Stensland for American-style contracts. |
-| `PricingModel.CRR` | `crr` | Cox-Ross-Rubinstein (a binomial tree) for American-style contracts. |
-| `PricingModel.BAW` | `baw` | Barone-Adesi-Whaley for American-style contracts. |
-| `PricingModel.DEFAULT` | `default` | The default models, the same as no model. |
+| Value                  | Wire value | Prices                                                              |
+|------------------------|------------|---------------------------------------------------------------------|
+| `PricingModel.BSM`     | `bsm`      | Black-Scholes-Merton for every contract.                            |
+| `PricingModel.BJS`     | `bjs`      | Bjerksund-Stensland for American-style contracts.                   |
+| `PricingModel.CRR`     | `crr`      | Cox-Ross-Rubinstein (a binomial tree) for American-style contracts. |
+| `PricingModel.BAW`     | `baw`      | Barone-Adesi-Whaley for American-style contracts.                   |
+| `PricingModel.DEFAULT` | `default`  | The default models, the same as no model.                           |
 
 With `BJS`, `CRR` or `BAW`, European-style contracts use Black-Scholes-Merton.
 
