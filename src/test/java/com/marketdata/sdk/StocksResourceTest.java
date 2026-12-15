@@ -144,6 +144,143 @@ class StocksResourceTest {
   }
 
   @Test
+  void candlesPremarketReachesWire() {
+    CapturingClient client = okWith(CANDLES_BODY);
+    StocksResource stocks = resourceWith(client);
+
+    stocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL").premarket(true).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString()).contains("premarket=true");
+  }
+
+  @Test
+  void candlesPremarketFalseReachesWire() {
+    CapturingClient client = okWith(CANDLES_BODY);
+    StocksResource stocks = resourceWith(client);
+
+    stocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL").premarket(false).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString()).contains("premarket=false");
+  }
+
+  @Test
+  void candlesRegularReachesWire() {
+    CapturingClient client = okWith(CANDLES_BODY);
+    StocksResource stocks = resourceWith(client);
+
+    stocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL").regular(false).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString()).contains("regular=false");
+  }
+
+  @Test
+  void candlesRegularTrueReachesWire() {
+    CapturingClient client = okWith(CANDLES_BODY);
+    StocksResource stocks = resourceWith(client);
+
+    stocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL").regular(true).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString()).contains("regular=true");
+  }
+
+  @Test
+  void candlesPostmarketReachesWire() {
+    CapturingClient client = okWith(CANDLES_BODY);
+    StocksResource stocks = resourceWith(client);
+
+    stocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL").postmarket(true).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString()).contains("postmarket=true");
+  }
+
+  @Test
+  void candlesPostmarketFalseReachesWire() {
+    CapturingClient client = okWith(CANDLES_BODY);
+    StocksResource stocks = resourceWith(client);
+
+    stocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL").postmarket(false).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString()).contains("postmarket=false");
+  }
+
+  @Test
+  void candlesOvernightReachesWire() {
+    CapturingClient client = okWith(CANDLES_BODY);
+    StocksResource stocks = resourceWith(client);
+
+    stocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL").overnight(true).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString()).contains("overnight=true");
+  }
+
+  @Test
+  void candlesOvernightFalseReachesWire() {
+    CapturingClient client = okWith(CANDLES_BODY);
+    StocksResource stocks = resourceWith(client);
+
+    stocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL").overnight(false).build())
+        .join();
+
+    assertThat(client.captured.get(0).uri().toString()).contains("overnight=false");
+  }
+
+  @Test
+  void candlesSyncMirrorsAsyncForSessionFlags() {
+    // Parity: the sync wrapper is a thin .join() over the same spec (ADR-006) — same query string.
+    CapturingClient asyncClient = okWith(CANDLES_BODY);
+    StocksResource asyncStocks = resourceWith(asyncClient);
+    asyncStocks
+        .candlesAsync(
+            StockCandlesRequest.builder(StockResolution.hours(1), "AAPL")
+                .premarket(true)
+                .regular(false)
+                .postmarket(true)
+                .overnight(true)
+                .build())
+        .join();
+
+    CapturingClient syncClient = okWith(CANDLES_BODY);
+    StocksResource syncStocks = resourceWith(syncClient);
+    syncStocks.candles(
+        StockCandlesRequest.builder(StockResolution.hours(1), "AAPL")
+            .premarket(true)
+            .regular(false)
+            .postmarket(true)
+            .overnight(true)
+            .build());
+
+    assertThat(syncClient.captured.get(0).uri().toString())
+        .isEqualTo(asyncClient.captured.get(0).uri().toString())
+        .contains("premarket=true")
+        .contains("regular=false")
+        .contains("postmarket=true")
+        .contains("overnight=true");
+  }
+
+  @Test
   void candlesDecodesOhlcvRows() {
     CapturingClient client = okWith(CANDLES_BODY);
     StocksResource stocks = resourceWith(client);

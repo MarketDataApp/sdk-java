@@ -26,6 +26,10 @@ public final class StockCandlesRequest {
   private final @Nullable String country;
   private final @Nullable Boolean adjustSplits;
   private final @Nullable Boolean adjustDividends;
+  private final @Nullable Boolean premarket;
+  private final @Nullable Boolean regular;
+  private final @Nullable Boolean postmarket;
+  private final @Nullable Boolean overnight;
 
   private StockCandlesRequest(Builder b) {
     this.resolution = b.resolution;
@@ -39,6 +43,10 @@ public final class StockCandlesRequest {
     this.country = b.country;
     this.adjustSplits = b.adjustSplits;
     this.adjustDividends = b.adjustDividends;
+    this.premarket = b.premarket;
+    this.regular = b.regular;
+    this.postmarket = b.postmarket;
+    this.overnight = b.overnight;
   }
 
   /** Shortcut for {@code builder(resolution, symbol).build()}. */
@@ -94,6 +102,22 @@ public final class StockCandlesRequest {
     return adjustDividends;
   }
 
+  public @Nullable Boolean premarket() {
+    return premarket;
+  }
+
+  public @Nullable Boolean regular() {
+    return regular;
+  }
+
+  public @Nullable Boolean postmarket() {
+    return postmarket;
+  }
+
+  public @Nullable Boolean overnight() {
+    return overnight;
+  }
+
   public static final class Builder {
     private final StockResolution resolution;
     private final String symbol;
@@ -106,6 +130,10 @@ public final class StockCandlesRequest {
     private @Nullable String country;
     private @Nullable Boolean adjustSplits;
     private @Nullable Boolean adjustDividends;
+    private @Nullable Boolean premarket;
+    private @Nullable Boolean regular;
+    private @Nullable Boolean postmarket;
+    private @Nullable Boolean overnight;
 
     private Builder(StockResolution resolution, String symbol) {
       this.resolution = Objects.requireNonNull(resolution, "resolution");
@@ -165,6 +193,52 @@ public final class StockCandlesRequest {
     /** Adjust for dividends (daily default true, intraday default false). */
     public Builder adjustDividends(boolean adjustDividends) {
       this.adjustDividends = adjustDividends;
+      return this;
+    }
+
+    /**
+     * Include the pre-market session (04:00-09:30 ET) in intraday candles. Intraday resolutions
+     * only (daily/weekly/monthly/yearly return HTTP 400) and cannot be combined with {@code
+     * extended=true} (HTTP 400). Default: {@code false}.
+     */
+    public Builder premarket(boolean premarket) {
+      this.premarket = premarket;
+      return this;
+    }
+
+    /**
+     * Include the regular session (09:30-16:00 ET, or to the early close) in intraday candles. Set
+     * to {@code false} to return only the other sessions selected. Intraday resolutions only
+     * (daily/weekly/monthly/yearly return HTTP 400) and cannot be combined with {@code
+     * extended=true} (HTTP 400). Default: {@code true}.
+     */
+    public Builder regular(boolean regular) {
+      this.regular = regular;
+      return this;
+    }
+
+    /**
+     * Include the post-market session (16:00-20:00 ET, or from the early close to 17:00 ET) in
+     * intraday candles. Intraday resolutions only (daily/weekly/monthly/yearly return HTTP 400) and
+     * cannot be combined with {@code extended=true} (HTTP 400). Default: {@code false}.
+     */
+    public Builder postmarket(boolean postmarket) {
+      this.postmarket = postmarket;
+      return this;
+    }
+
+    /**
+     * Include the overnight session (21:00-04:00 ET) in intraday candles. Intraday resolutions only
+     * (daily/weekly/monthly/yearly return HTTP 400) and cannot be combined with {@code
+     * extended=true} (HTTP 400). Default: {@code false}.
+     *
+     * <p>When selected ({@code overnight=true} or {@code extended=true}), a trading date's candles
+     * start at 21:00 ET on the calendar day before it (Sunday for Monday), so a date-only {@code
+     * from}/{@code to}/{@code date} — which selects trading dates — includes the preceding
+     * Sunday-evening overnight candles for a Monday. A timestamp stays an instant.
+     */
+    public Builder overnight(boolean overnight) {
+      this.overnight = overnight;
       return this;
     }
 

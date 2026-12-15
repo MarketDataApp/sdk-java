@@ -15,6 +15,7 @@ import com.marketdata.sdk.stocks.StockQuoteRequest;
 import com.marketdata.sdk.stocks.StockQuotesRequest;
 import com.marketdata.sdk.stocks.StockResolution;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -83,6 +84,138 @@ class StocksIntegrationTest {
     assertThat(first.time()).isNotNull();
     assertThat(first.time().getZone().getId()).isEqualTo("America/New_York");
     assertThat(first.close()).isNotNull();
+  }
+
+  @Test
+  void candlesPremarketIncludesPreMarketSession() {
+    // premarket=true adds bars before the 09:30 ET regular open; the documented default
+    // (premarket=false) never has a bar there.
+    StockCandlesResponse resp =
+        client
+            .stocks()
+            .candles(
+                StockCandlesRequest.builder(StockResolution.minutes(5), SYMBOL)
+                    .from(LocalDate.now().minusDays(7))
+                    .to(LocalDate.now())
+                    .premarket(true)
+                    .build());
+
+    assertThat(resp.statusCode()).isIn(200, 203);
+    assertThat(resp.values())
+        .as("premarket=true includes at least one bar before 09:30 ET")
+        .anyMatch(c -> c.time() != null && c.time().toLocalTime().isBefore(LocalTime.of(9, 30)));
+  }
+
+  @Test
+  void candlesRegularFalseExcludesRegularSessionBars() {
+    // regular=false (paired with premarket=true so the answer isn't empty) removes every bar in
+    // the 09:30-16:00 ET regular session. The default (regular=true) always includes some, so this
+    // fails on the unfiltered answer.
+    StockCandlesResponse resp =
+        client
+            .stocks()
+            .candles(
+                StockCandlesRequest.builder(StockResolution.minutes(5), SYMBOL)
+                    .from(LocalDate.now().minusDays(7))
+                    .to(LocalDate.now())
+                    .premarket(true)
+                    .regular(false)
+                    .build());
+
+    assertThat(resp.statusCode()).isIn(200, 203);
+    assertThat(resp.values()).as("premarket=true still yields bars").isNotEmpty();
+    assertThat(resp.values())
+        .as("regular=false excludes every bar in the 09:30-16:00 ET regular session")
+        .noneMatch(
+            c -> {
+              if (c.time() == null) {
+                return false;
+              }
+              LocalTime t = c.time().toLocalTime();
+              return !t.isBefore(LocalTime.of(9, 30)) && t.isBefore(LocalTime.of(16, 0));
+            });
+  }
+
+  @Test
+  void candlesPostmarketIncludesAfterHoursSession() {
+    // postmarket=true adds bars after the 16:00 ET close; the documented default
+    // (postmarket=false) never has one. Strictly after 16:00, not >=, so a closing-auction bar
+    // stamped exactly 16:00 (regular session) can't satisfy this.
+    StockCandlesResponse resp =
+        client
+            .stocks()
+            .candles(
+                StockCandlesRequest.builder(StockResolution.minutes(5), SYMBOL)
+                    .from(LocalDate.now().minusDays(7))
+                    .to(LocalDate.now())
+                    .postmarket(true)
+                    .build());
+
+    assertThat(resp.statusCode()).isIn(200, 203);
+    assertThat(resp.values())
+        .as("postmarket=true includes at least one bar strictly after 16:00 ET")
+        .anyMatch(c -> c.time() != null && c.time().toLocalTime().isAfter(LocalTime.of(16, 0)));
+  }
+
+  @Test
+  void candlesOvernightIncludesOvernightSession() {
+    // overnight=true adds bars in the 21:00-04:00 ET overnight session; the documented default
+    // (overnight=false) never has one.
+    StockCandlesResponse resp =
+        client
+            .stocks()
+            .candles(
+                StockCandlesRequest.builder(StockResolution.minutes(5), SYMBOL)
+                    .from(LocalDate.now().minusDays(7))
+                    .to(LocalDate.now())
+                    .overnight(true)
+                    .build());
+
+    assertThat(resp.statusCode()).isIn(200, 203);
+    assertThat(resp.values())
+        .as("overnight=true includes at least one bar in the 21:00-04:00 ET overnight session")
+        .anyMatch(
+            c -> {
+              if (c.time() == null) {
+                return false;
+              }
+              LocalTime t = c.time().toLocalTime();
+              return !t.isBefore(LocalTime.of(21, 0)) || t.isBefore(LocalTime.of(4, 0));
+            });
+  }
+
+  @Test
+  void candlesOvernightDateOnlyWindowIncludesPrecedingSundayEvening() {
+    // A date-only from/to/date selects trading dates, so with overnight=true a Monday's
+    // candles start at 21:00 ET the preceding Sunday. Pinned to 2026-12-07 — the Monday the API's
+    // own overnight documentation uses as its example — rather than derived from the wall clock,
+    // so a market holiday landing on a wall-clock-derived Monday can never break this on an
+    // unrelated week. The unfiltered default (overnight=false) never has a Sunday bar — Sunday
+    // isn't a trading date at all without it — so this fails if the server ignores the rule.
+    LocalDate monday = LocalDate.of(2026, 12, 7);
+    LocalDate precedingSunday = monday.minusDays(1);
+
+    StockCandlesResponse resp =
+        client
+            .stocks()
+            .candles(
+                StockCandlesRequest.builder(StockResolution.minutes(5), SYMBOL)
+                    .from(monday)
+                    .to(monday.plusDays(2))
+                    .overnight(true)
+                    .build());
+
+    assertThat(resp.statusCode()).isIn(200, 203);
+    assertThat(resp.values())
+        .as(
+            "overnight=true with a date-only from=%s includes a bar on the preceding Sunday"
+                + " (%s) at or after 21:00 ET",
+            monday, precedingSunday)
+        .anyMatch(
+            c ->
+                c.time() != null
+                    && c.time().toLocalDate().isEqual(precedingSunday)
+                    && !c.time().toLocalTime().isBefore(LocalTime.of(21, 0)));
   }
 
   @Test

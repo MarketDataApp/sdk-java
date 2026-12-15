@@ -28,8 +28,19 @@ StockCandlesRequest.builder(StockResolution resolution, String symbol)
     .country(String country)              // exchange country (ISO 3166, 2-letter)
     .adjustSplits(boolean adjust)         // default: true for daily
     .adjustDividends(boolean adjust)      // default: true for daily
+    .premarket(boolean premarket)         // include 04:00-09:30 ET bars (intraday). Default: false
+    .regular(boolean regular)             // include 09:30-16:00 ET bars (intraday). Default: true
+    .postmarket(boolean postmarket)       // include 16:00-20:00 ET bars (intraday). Default: false
+    .overnight(boolean overnight)         // include 21:00-04:00 ET bars (intraday). Default: false
     .build()
 ```
+
+`premarket`, `regular`, `postmarket` and `overnight` are intraday-only — daily/weekly/monthly/yearly
+resolutions return HTTP 400 — and each returns HTTP 400 if combined with `extended=true`. When the
+overnight session is selected (`overnight(true)` or `extended(true)`), a trading date's candles start
+at 21:00 ET on the calendar day before it (Sunday for Monday), so a date-only `from`/`to`/`date`
+(which selects trading dates) includes the preceding Sunday-evening overnight candles for a Monday. A
+timestamp bound stays an instant.
 
 ### StockResolution
 
@@ -88,6 +99,16 @@ try (MarketDataClient client = new MarketDataClient()) {
           .to(LocalDate.now())
           .countback(10)
           .build());
+
+  // Intraday pre-market and post-market bars, with the regular session excluded.
+  var sessions = client.stocks().candles(
+      StockCandlesRequest.builder(StockResolution.minutes(5), "AAPL")
+          .from(LocalDate.now().minusDays(1))
+          .to(LocalDate.now())
+          .premarket(true)
+          .regular(false)
+          .postmarket(true)
+          .build());
 }
 ```
 
@@ -109,6 +130,16 @@ MarketDataClient().use { client ->
     for (bar in candles.values()) {
         println("${bar.time()} O=${bar.open()} C=${bar.close()} V=${bar.volume()}")
     }
+
+    // Intraday pre-market and post-market bars, with the regular session excluded.
+    val sessions = client.stocks().candles(
+        StockCandlesRequest.builder(StockResolution.minutes(5), "AAPL")
+            .from(LocalDate.now().minusDays(1))
+            .to(LocalDate.now())
+            .premarket(true)
+            .regular(false)
+            .postmarket(true)
+            .build())
 }
 ```
 

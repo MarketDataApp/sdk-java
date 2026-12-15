@@ -48,6 +48,20 @@ public final class StocksAdvancedExample {
               .build());
       System.out.println("Last 10 sessions (countback): " + lastTen.values().size() + " candles");
 
+      // --- Intraday session selection ---
+      // premarket/regular/postmarket/overnight pick which trading sessions intraday candles come
+      // from; each is intraday-only and cannot be combined with extended(true). Here: pre-market
+      // and post-market bars, with the regular session excluded.
+      var sessions = client.stocks().candles(
+          StockCandlesRequest.builder(StockResolution.minutes(5), "AAPL")
+              .from(LocalDate.now().minusDays(1))
+              .to(LocalDate.now())
+              .premarket(true)
+              .regular(false)
+              .postmarket(true)
+              .build());
+      System.out.println("Pre/post-market bars: " + sessions.values().size() + " candles");
+
       // --- Column projection ---
       // Ask the API for only the columns you need. Fields you didn't request come back null — no
       // error. Lighter payloads when you only want a couple of fields.
