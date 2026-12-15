@@ -303,6 +303,18 @@ public final class StocksResource extends ConfiguredResource<StocksResource> {
     if (r.adjustDividends() != null) {
       b.query("adjustdividends", r.adjustDividends());
     }
+    if (r.premarket() != null) {
+      b.query("premarket", r.premarket());
+    }
+    if (r.regular() != null) {
+      b.query("regular", r.regular());
+    }
+    if (r.postmarket() != null) {
+      b.query("postmarket", r.postmarket());
+    }
+    if (r.overnight() != null) {
+      b.query("overnight", r.overnight());
+    }
     return b;
   }
 

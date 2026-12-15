@@ -203,7 +203,12 @@ a typed `MarketDataResponse` (payload via `values()`). The universal-parameter s
 `StockResolution` is a value type, not an enum — the API accepts an open-ended family of
 resolutions, so use the factories (`DAILY`, `minutes(15)`, `hours(1)`, `days(2)`, …). An
 **intraday** request spanning more than ~one year is automatically split into year-sized
-sub-requests, fetched concurrently and merged into one response — transparent to the caller:
+sub-requests, fetched concurrently and merged into one response — transparent to the caller.
+
+For intraday resolutions, `premarket`/`regular`/`postmarket`/`overnight` on
+`StockCandlesRequest.Builder` pick which trading sessions the candles come from (defaults:
+`regular=true`, the other three `false`); none of the four can be combined with `extended(true)`.
+See [Stock Candles](docs/stocks/candles.md) for the session windows.
 
 #### Java
 

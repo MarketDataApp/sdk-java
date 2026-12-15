@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `StockCandlesRequest.Builder.premarket(boolean)`, `StockCandlesRequest.Builder.regular(boolean)`,
+  `StockCandlesRequest.Builder.postmarket(boolean)`, and `StockCandlesRequest.Builder.overnight(boolean)`
+  — session-selection parameters for intraday candles on `/v1/stocks/candles/{resolution}/{symbol}/`
+  (API release 5.0.0). Set each to `true` to include that session in the result, `false` to exclude it;
+  read them back with `StockCandlesRequest.premarket()`, `StockCandlesRequest.regular()`,
+  `StockCandlesRequest.postmarket()`, and `StockCandlesRequest.overnight()`. Intraday resolutions only;
+  incompatible with `extended=true`.
 - `ExpirationFilter.dteList(int...)`, `ExpirationFilter.dteRange(int, int)`, and
   `ExpirationFilter.dteComparison(StrikeFilter.Operator, int)` — factory methods
   for `/v1/options/chain/` `dte` filtering: comma-separated list of days, closed
