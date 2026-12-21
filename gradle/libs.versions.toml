@@ -1,8 +1,8 @@
 [versions]
 jspecify = "1.0.1"
-jackson = "2.23.0"
+jackson = "2.23.1"
 junit = "6.1.3"
-junit-platform = "1.14.4"
+junit-platform = "1.14.5"
 assertj = "3.27.7"
 
 spotless = "8.12.0"
